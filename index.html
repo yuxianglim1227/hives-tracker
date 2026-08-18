@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Hives Tracker</title>
+<style>
+  :root{
+    --bg:#0f1117; --card:#181b24; --card2:#20242f; --line:#2a2f3c;
+    --txt:#e7e9ee; --muted:#9aa2b1; --primary:#6366f1; --primary-d:#4f46e5;
+    --food:#f59e0b; --env:#10b981; --med:#3b82f6; --body:#a855f7; --breakout:#ef4444;
+    --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444;
+    --radius:16px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--txt); line-height:1.45;
+    max-width:520px; margin:0 auto; min-height:100vh; position:relative;
+    padding-bottom:calc(76px + env(safe-area-inset-bottom));
+    overflow-x:hidden;
+  }
+  h1,h2,h3{margin:0}
+  button{font-family:inherit; cursor:pointer}
+  .app-header{
+    position:sticky; top:0; z-index:20; background:linear-gradient(180deg,var(--primary-d),#4338ca);
+    padding:calc(14px + env(safe-area-inset-top)) 18px 14px; color:#fff;
+    box-shadow:0 2px 12px rgba(0,0,0,.35);
+  }
+  .app-header h1{font-size:20px; font-weight:700; letter-spacing:-.3px; display:flex; align-items:center; gap:8px}
+  .app-header .sub{font-size:12.5px; opacity:.85; margin-top:2px}
+  .sync-dot{width:9px;height:9px;border-radius:50%;background:#fbbf24;display:inline-block;margin-left:auto}
+  .sync-dot.on{background:#4ade80}
+  .sync-dot.off{background:#fbbf24}
+  .view{display:none; padding:16px 14px 8px; animation:fade .2s ease}
+  .view.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin-bottom:14px}
+  .card h2{font-size:15px; margin-bottom:12px; display:flex; align-items:center; gap:8px}
+  .muted{color:var(--muted)}
+  .small{font-size:12.5px}
+  .tiny{font-size:11.5px}
+
+  /* Category selector */
+  .cat-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:10px}
+  .cat-btn{
+    border:1px solid var(--line); background:var(--card2); color:var(--txt);
+    border-radius:14px; padding:14px 12px; text-align:left; display:flex; align-items:center; gap:10px;
+    font-size:14px; font-weight:600; transition:transform .08s, border-color .15s;
+  }
+  .cat-btn:active{transform:scale(.97)}
+  .cat-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:18px;flex:none}
+  .cat-food .cat-ic{background:rgba(245,158,11,.18);color:var(--food)}
+  .cat-env .cat-ic{background:rgba(16,185,129,.18);color:var(--env)}
+  .cat-med .cat-ic{background:rgba(59,130,246,.18);color:var(--med)}
+  .cat-body .cat-ic{background:rgba(168,85,247,.18);color:var(--body)}
+  .cat-breakout{grid-column:1/-1; border-color:rgba(239,68,68,.4); background:linear-gradient(180deg,rgba(239,68,68,.14),rgba(239,68,68,.05))}
+  .cat-breakout .cat-ic{background:rgba(239,68,68,.22);color:var(--breakout)}
+
+  /* chips */
+  .chips{display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 2px}
+  .chip{
+    border:1px solid var(--line); background:var(--card2); color:var(--txt);
+    border-radius:999px; padding:8px 13px; font-size:13px; transition:all .12s;
+  }
+  .chip.sel{background:var(--primary); border-color:var(--primary); color:#fff; font-weight:600}
+  .chip.add{border-style:dashed; color:var(--muted)}
+
+  label.fld{display:block; font-size:12.5px; color:var(--muted); margin:12px 0 5px; font-weight:600}
+  input[type=text],input[type=datetime-local],input[type=number],textarea,select{
+    width:100%; background:var(--card2); border:1px solid var(--line); color:var(--txt);
+    border-radius:11px; padding:11px 12px; font-size:15px; font-family:inherit;
+  }
+  textarea{resize:vertical; min-height:60px}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--primary)}
+
+  .seg{display:flex; gap:6px; flex-wrap:wrap}
+  .seg button{flex:1; min-width:44px; border:1px solid var(--line); background:var(--card2); color:var(--txt); border-radius:10px; padding:10px 6px; font-size:13px; font-weight:600}
+  .seg button.sel{background:var(--primary); border-color:var(--primary); color:#fff}
+
+  .sev-row{display:flex; gap:7px}
+  .sev-row button{flex:1; border:1px solid var(--line); background:var(--card2); color:var(--txt); border-radius:10px; padding:12px 4px; font-weight:700; font-size:15px}
+  .sev-row button[data-v="1"].sel{background:#fca5a5;border-color:#fca5a5;color:#3b0a0a}
+  .sev-row button[data-v="2"].sel{background:#f87171;border-color:#f87171;color:#3b0a0a}
+  .sev-row button[data-v="3"].sel{background:#ef4444;border-color:#ef4444;color:#fff}
+  .sev-row button[data-v="4"].sel{background:#dc2626;border-color:#dc2626;color:#fff}
+  .sev-row button[data-v="5"].sel{background:#991b1b;border-color:#991b1b;color:#fff}
+
+  .btn{width:100%; border:none; border-radius:13px; padding:15px; font-size:15.5px; font-weight:700; color:#fff; background:var(--primary); margin-top:16px}
+  .btn:active{filter:brightness(.92)}
+  .btn.breakout{background:var(--breakout)}
+  .btn.ghost{background:transparent; border:1px solid var(--line); color:var(--txt)}
+  .btn.sm{padding:11px; font-size:14px; margin-top:0}
+  .btn-row{display:flex; gap:10px}
+
+  .back{background:none;border:none;color:#fff;font-size:14px;padding:0;margin-bottom:10px;display:flex;align-items:center;gap:6px;opacity:.9}
+
+  /* calendar */
+  .cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .cal-head button{background:var(--card2);border:1px solid var(--line);color:var(--txt);width:38px;height:38px;border-radius:11px;font-size:18px}
+  .cal-title{font-size:16px;font-weight:700}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;width:100%}
+  .cal-dow{text-align:center;font-size:11px;color:var(--muted);font-weight:600;padding-bottom:4px;min-width:0}
+  .cal-cell{aspect-ratio:1/1;min-width:0;border-radius:10px;background:var(--card2);border:1px solid transparent;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;padding:2px;overflow:hidden}
+  .cal-cell.empty{background:transparent}
+  .cal-cell.today{border-color:var(--primary)}
+  .cal-cell .dnum{font-weight:600}
+  .cal-cell.has{cursor:pointer}
+  .cal-dots{display:flex;gap:2px;margin-top:3px;height:6px}
+  .cal-dots span{width:5px;height:5px;border-radius:50%}
+  .d-food{background:var(--food)} .d-env{background:var(--env)} .d-med{background:var(--med)} .d-body{background:var(--body)}
+  .cal-cell.sev1{background:#7f1d1d33} .cal-cell.sev2{background:#7f1d1d55}
+  .cal-cell.sev3{background:#b91c1c66} .cal-cell.sev4{background:#dc262688} .cal-cell.sev5{background:#991b1baa}
+  .cal-cell.sev1,.cal-cell.sev2,.cal-cell.sev3,.cal-cell.sev4,.cal-cell.sev5{border-color:rgba(239,68,68,.5)}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;font-size:11.5px;color:var(--muted)}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+  /* entries list */
+  .entry{display:flex;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
+  .entry:last-child{border-bottom:none}
+  .entry .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:16px;flex:none}
+  .ic.food{background:rgba(245,158,11,.18);color:var(--food)}
+  .ic.environment{background:rgba(16,185,129,.18);color:var(--env)}
+  .ic.medication{background:rgba(59,130,246,.18);color:var(--med)}
+  .ic.body{background:rgba(168,85,247,.18);color:var(--body)}
+  .ic.breakout{background:rgba(239,68,68,.2);color:var(--breakout)}
+  .entry .meta{flex:1;min-width:0}
+  .entry .nm{font-size:14px;font-weight:600}
+  .entry .det{font-size:12px;color:var(--muted);margin-top:1px}
+  .entry .del{background:none;border:none;color:var(--muted);font-size:18px;padding:2px 6px;align-self:flex-start}
+  .pill{display:inline-block;font-size:10.5px;padding:2px 7px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--muted);margin-left:6px}
+  .pill.tr{color:var(--breakout);border-color:rgba(239,68,68,.4)}
+  .pill.rx{color:var(--ok);border-color:rgba(34,197,94,.4)}
+
+  /* analytics */
+  .rank{display:flex;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .rank:last-child{border-bottom:none}
+  .rank .rk{width:24px;font-weight:800;color:var(--muted);text-align:center;flex:none}
+  .rank .body{flex:1;min-width:0}
+  .rank .top{display:flex;align-items:center;gap:7px}
+  .rank .nm{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rank .sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .badge{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;flex:none}
+  .badge.high{background:rgba(239,68,68,.18);color:#fca5a5}
+  .badge.medium{background:rgba(245,158,11,.18);color:#fcd34d}
+  .badge.low{background:rgba(148,163,184,.15);color:#cbd5e1}
+  .badge.insuf{background:rgba(148,163,184,.1);color:#94a3b8}
+  .bar{height:6px;border-radius:6px;background:var(--card2);margin-top:7px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#f59e0b,#ef4444)}
+
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 10px;text-align:center}
+  .kpi .v{font-size:22px;font-weight:800}
+  .kpi .l{font-size:11px;color:var(--muted);margin-top:2px}
+
+  .spark{display:flex;align-items:flex-end;gap:3px;height:60px;margin-top:6px}
+  .spark .b{flex:1;background:var(--card2);border-radius:3px 3px 0 0;min-height:3px;position:relative}
+  .spark .b.hit{background:linear-gradient(180deg,#ef4444,#991b1b)}
+
+  .empty{text-align:center;padding:34px 16px;color:var(--muted)}
+  .empty .big{font-size:34px;margin-bottom:8px}
+
+  /* toast */
+  #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#111827;border:1px solid var(--line);color:#fff;padding:11px 18px;border-radius:12px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:88%;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* nav */
+  .nav{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:30}
+  .nav button{flex:1;background:none;border:none;color:var(--muted);font-size:10.5px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0}
+  .nav button .ni{font-size:20px;line-height:1}
+  .nav button.active{color:var(--primary)}
+
+  .info{background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.25);border-radius:12px;padding:11px 13px;font-size:12.5px;color:#c7d2fe;margin-bottom:14px}
+  a{color:var(--primary)}
+  .divlbl{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin:18px 0 8px}
+</style>
+</head>
+<body>
+
+<div class="app-header">
+  <h1>🩹 Hives Tracker <span class="sync-dot off" id="syncDot" title="storage status"></span></h1>
+  <div class="sub" id="hdrSub">Track triggers, breakouts & medication</div>
+</div>
+
+<!-- ============ LOG VIEW ============ -->
+<section class="view active" id="view-log">
+  <div id="logHome">
+    <div class="card">
+      <h2>➕ Log something</h2>
+      <div class="cat-grid">
+        <button class="cat-btn cat-food" onclick="openForm('food')"><span class="cat-ic">🍽️</span>Food &amp; drink</button>
+        <button class="cat-btn cat-env" onclick="openForm('environment')"><span class="cat-ic">🌿</span>Environment</button>
+        <button class="cat-btn cat-med" onclick="openForm('medication')"><span class="cat-ic">💊</span>Medication</button>
+        <button class="cat-btn cat-body" onclick="openForm('body')"><span class="cat-ic">🧠</span>Body &amp; lifestyle</button>
+        <button class="cat-btn cat-breakout" onclick="openForm('breakout')"><span class="cat-ic">🔴</span>Log a hives breakout</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>🕘 Today</h2>
+      <div id="todayList"></div>
+    </div>
+  </div>
+
+  <!-- dynamic form injected here -->
+  <div id="logForm" style="display:none"></div>
+</section>
+
+<!-- ============ CALENDAR VIEW ============ -->
+<section class="view" id="view-cal">
+  <div class="card">
+    <div class="cal-head">
+      <button onclick="calMove(-1)">‹</button>
+      <div class="cal-title" id="calTitle"></div>
+      <button onclick="calMove(1)">›</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="legend">
+      <span><i style="background:var(--breakout)"></i>Breakout (shade=severity)</span>
+      <span><i class="d-food" style="border-radius:50%"></i>Food</span>
+      <span><i class="d-env" style="border-radius:50%"></i>Env</span>
+      <span><i class="d-med" style="border-radius:50%"></i>Med</span>
+      <span><i class="d-body" style="border-radius:50%"></i>Body</span>
+    </div>
+  </div>
+  <div class="card" id="dayCard" style="display:none">
+    <h2 id="dayTitle"></h2>
+    <div id="dayList"></div>
+  </div>
+</section>
+
+<!-- ============ ANALYTICS VIEW ============ -->
+<section class="view" id="view-stats">
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="kBreak">0</div><div class="l">Breakouts</div></div>
+    <div class="kpi"><div class="v" id="kDays">0</div><div class="l">Days tracked</div></div>
+    <div class="kpi"><div class="v" id="kAvg">–</div><div class="l">Avg severity</div></div>
+  </div>
+
+  <div class="card">
+    <h2>📈 Breakouts over time</h2>
+    <div class="spark" id="spark"></div>
+    <div class="tiny muted" id="sparkLbl" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔎 Suspect ranking</h2>
+    <div class="small muted" style="margin:-4px 0 10px">
+      Triggers logged within
+      <select id="winSel" onchange="renderStats()" style="width:auto;display:inline-block;padding:3px 8px;font-size:12.5px">
+        <option value="12">12 h</option>
+        <option value="24" selected>24 h</option>
+        <option value="48">48 h</option>
+        <option value="72">72 h</option>
+      </select>
+      before a breakout, ranked by association.
+    </div>
+    <div id="rankList"></div>
+  </div>
+
+  <div class="card">
+    <h2>💊 Medication log</h2>
+    <div id="medStats"></div>
+  </div>
+
+  <div class="info">
+    ⚠️ This tool finds <b>statistical associations</b>, not proof of cause. Hives are often idiopathic and reactions can be delayed. Discuss patterns with a doctor or allergist before eliminating anything. Log consistently for at least 2–4 weeks for meaningful results.
+  </div>
+</section>
+
+<!-- ============ SETTINGS VIEW ============ -->
+<section class="view" id="view-set">
+  <div class="card">
+    <h2>☁️ Cloud sync (optional)</h2>
+    <div class="small muted" style="margin-bottom:8px">Paste your Supabase project URL and anon key to sync across devices. Leave blank to keep data only on this device. See the setup guide.</div>
+    <label class="fld">Supabase URL</label>
+    <input type="text" id="sbUrl" placeholder="https://xxxx.supabase.co">
+    <label class="fld">Supabase anon key</label>
+    <input type="text" id="sbKey" placeholder="eyJhbGci...">
+    <label class="fld">Your private data key (keep secret &amp; identical on all devices)</label>
+    <input type="text" id="sbUser" placeholder="e.g. yux-hives-2026">
+    <div class="btn-row" style="margin-top:14px">
+      <button class="btn sm" onclick="saveCloud()">Save &amp; sync</button>
+      <button class="btn sm ghost" onclick="pullCloud()">Pull from cloud</button>
+    </div>
+    <div class="small" id="cloudStatus" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <h2>💾 Backup &amp; data</h2>
+    <div class="btn-row">
+      <button class="btn sm ghost" onclick="exportData()">⬇️ Export JSON</button>
+      <button class="btn sm ghost" onclick="document.getElementById('imp').click()">⬆️ Import JSON</button>
+    </div>
+    <input type="file" id="imp" accept="application/json" style="display:none" onchange="importData(event)">
+    <div class="divlbl">Danger zone</div>
+    <button class="btn sm ghost" style="border-color:rgba(239,68,68,.4);color:#fca5a5" onclick="wipe()">Delete all data</button>
+  </div>
+
+  <div class="card">
+    <h2>ℹ️ About</h2>
+    <div class="small muted">Personal hives &amp; allergy tracker. All data is stored on your device (and optionally your own Supabase project). Nothing is sent anywhere else. Not a medical device.</div>
+    <div class="tiny muted" id="verLine" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<!-- ============ NAV ============ -->
+<nav class="nav">
+  <button class="active" data-v="log" onclick="nav('log')"><span class="ni">➕</span>Log</button>
+  <button data-v="cal" onclick="nav('cal')"><span class="ni">📅</span>Calendar</button>
+  <button data-v="stats" onclick="nav('stats')"><span class="ni">📊</span>Analytics</button>
+  <button data-v="set" onclick="nav('set')"><span class="ni">⚙️</span>Settings</button>
+</nav>
+
+<script>
+/* ================= CONFIG / CONSTANTS ================= */
+const APP_VERSION = "1.0.0";
+const LS_KEY = "hives_entries_v1";
+const CFG_KEY = "hives_cloud_cfg_v1";
+
+const CATS = {
+  food:        {label:"Food & drink",  icon:"🍽️", color:"var(--food)"},
+  environment: {label:"Environment",   icon:"🌿", color:"var(--env)"},
+  medication:  {label:"Medication",    icon:"💊", color:"var(--med)"},
+  body:        {label:"Body & lifestyle", icon:"🧠", color:"var(--body)"},
+  breakout:    {label:"Breakout",      icon:"🔴", color:"var(--breakout)"}
+};
+
+const SUGGEST = {
+  food:["Dairy/milk","Cheese","Eggs","Peanuts","Tree nuts","Shellfish","Fish","Wheat/gluten","Soy","Chocolate","Strawberries","Tomatoes","Citrus","Spicy food","Alcohol","Wine","Beer","Caffeine/coffee","Processed/preserved","MSG/additives","Fermented food"],
+  environment:["Pollen","Dust","Pet dander","Heat","Cold/AC","Sweat","Sunlight","Wool/fabric","New detergent","Perfume/fragrance","New soap/lotion","Latex","Insect bite","Chlorine/pool","Humidity","Grass","Mould","Smoke"],
+  medication:["Cetirizine (Zyrtec)","Loratadine (Claritin)","Fexofenadine (Allegra)","Diphenhydramine (Benadryl)","Prednisone (steroid)","Hydrocortisone cream","Calamine","Antibiotic","Ibuprofen (NSAID)","Aspirin","Paracetamol","Supplement/vitamin"],
+  body:["Stress","Poor sleep","Intense exercise","Illness/cold","Fever","Menstrual cycle","Fatigue","Dehydration","Tight clothing/pressure","Emotional upset"]
+};
+
+// medication names considered treatments (relief) vs possible triggers
+const RX_TREAT = ["Cetirizine (Zyrtec)","Loratadine (Claritin)","Fexofenadine (Allegra)","Diphenhydramine (Benadryl)","Prednisone (steroid)","Hydrocortisone cream","Calamine"];
+
+const LOCATIONS = ["Face","Neck","Scalp","Chest","Back","Arms","Hands","Abdomen","Legs","Feet","Widespread"];
+
+/* ================= STATE ================= */
+let entries = [];          // array of entry objects
+let cloud = null;          // supabase client
+let cfg = {url:"",key:"",user:""};
+let calRef = new Date();   // month currently shown
+let form = {};             // in-progress form state
+
+/* ================= UTIL ================= */
+const $ = id => document.getElementById(id);
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&0x3|0x8)).toString(16)}));
+const nowLocalInput = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
+const dayKey = ts => { const d=new Date(ts); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,'0')+"-"+String(d.getDate()).padStart(2,'0'); };
+const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200);}
+function fmtTime(ts){return new Date(ts).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
+function fmtClock(ts){return new Date(ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});}
+
+/* ================= STORAGE LAYER ================= */
+function loadLocal(){
+  try{ entries = JSON.parse(localStorage.getItem(LS_KEY)||"[]"); }catch(e){ entries=[]; }
+  if(!Array.isArray(entries)) entries=[];
+}
+function saveLocal(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(entries)); }catch(e){ toast("⚠️ Local storage full"); } }
+function loadCfg(){ try{ cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY)||"{}")); }catch(e){} }
+function saveCfg(){ localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+
+function cloudReady(){ return cloud && cfg.user; }
+
+const SB_CDN="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
+let _sbLoading=null;
+function loadSupabaseLib(){
+  if(window.supabase) return Promise.resolve();
+  if(_sbLoading) return _sbLoading;
+  _sbLoading=new Promise((res,rej)=>{
+    const s=document.createElement('script'); s.src=SB_CDN;
+    s.onload=()=>res(); s.onerror=()=>rej(new Error("Could not load cloud library (offline?)"));
+    document.head.appendChild(s);
+  });
+  return _sbLoading;
+}
+async function initCloud(){
+  if(cfg.url && cfg.key){
+    try{ await loadSupabaseLib(); cloud = window.supabase.createClient(cfg.url, cfg.key); }
+    catch(e){ cloud=null; console.warn(e.message); }
+  } else { cloud=null; }
+  updateSyncDot();
+}
+function updateSyncDot(){
+  const d=$('syncDot');
+  if(cloudReady()){ d.className="sync-dot on"; d.title="Cloud sync on"; $('hdrSub').textContent="Synced to your cloud ☁️"; }
+  else { d.className="sync-dot off"; d.title="Local only"; $('hdrSub').textContent="Track triggers, breakouts & medication"; }
+}
+
+async function cloudUpsert(e){
+  if(!cloudReady()) return;
+  try{
+    const {error}=await cloud.from('entries').upsert({
+      id:e.id, user_id:cfg.user, ts:e.ts, type:e.type, data:e, updated_at:new Date().toISOString()
+    });
+    if(error) throw error;
+  }catch(err){ console.warn("cloud upsert failed",err); toast("⚠️ Cloud save failed (saved locally)"); }
+}
+async function cloudDelete(id){
+  if(!cloudReady()) return;
+  try{ await cloud.from('entries').delete().eq('id',id).eq('user_id',cfg.user); }
+  catch(err){ console.warn("cloud delete failed",err); }
+}
+async function pullCloud(silent){
+  if(!cloudReady()){ if(!silent) toast("Set up cloud sync first"); return; }
+  try{
+    const {data,error}=await cloud.from('entries').select('data').eq('user_id',cfg.user);
+    if(error) throw error;
+    const rows=(data||[]).map(r=>r.data).filter(Boolean);
+    // merge: cloud is source of truth for existing ids, keep local-only too
+    const map={}; entries.forEach(e=>map[e.id]=e); rows.forEach(e=>map[e.id]=e);
+    entries=Object.values(map);
+    saveLocal(); renderAll();
+    if(!silent) toast("✅ Pulled "+rows.length+" entries from cloud");
+    $('cloudStatus').innerHTML='<span style="color:var(--ok)">✔ Synced ('+entries.length+' entries)</span>';
+  }catch(err){ console.warn(err); if(!silent) toast("⚠️ Pull failed — check keys"); $('cloudStatus').innerHTML='<span style="color:var(--bad)">✖ '+esc(err.message||'error')+'</span>'; }
+}
+
+/* ================= CRUD ================= */
+function addEntry(e){
+  e.id = e.id||uuid();
+  e.created_at = e.created_at||new Date().toISOString();
+  entries.push(e);
+  saveLocal();
+  cloudUpsert(e);
+  renderAll();
+}
+function delEntry(id){
+  entries = entries.filter(e=>e.id!==id);
+  saveLocal();
+  cloudDelete(id);
+  renderAll();
+}
+
+/* ================= NAV ================= */
+function nav(v){
+  document.querySelectorAll('.view').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active', b.dataset.v===v));
+  $('view-'+v).classList.add('active');
+  if(v==='log') closeForm();
+  if(v==='cal') renderCalendar();
+  if(v==='stats') renderStats();
+  window.scrollTo(0,0);
+}
+
+/* ================= LOG FORM ================= */
+function openForm(type){
+  form = {type, ts:nowLocalInput(), name:"", sub:"", notes:"", severity:0, itch:0, locations:[], dose:"", purpose:""};
+  $('logHome').style.display='none';
+  const f=$('logForm'); f.style.display='block';
+  f.innerHTML = type==='breakout' ? breakoutFormHTML() : triggerFormHTML(type);
+  window.scrollTo(0,0);
+}
+function closeForm(){
+  $('logForm').style.display='none';
+  $('logHome').style.display='block';
+  renderToday();
+}
+
+function triggerFormHTML(type){
+  const c=CATS[type];
+  const chips = (SUGGEST[type]||[]).map(s=>`<button class="chip" onclick="pickName(this,'${esc(s).replace(/'/g,"\\'")}')">${esc(s)}</button>`).join("");
+  const isMed = type==='medication';
+  return `
+  <button class="back" onclick="closeForm()">‹ Cancel</button>
+  <div class="card">
+    <h2>${c.icon} ${c.label}</h2>
+    <label class="fld">Quick pick</label>
+    <div class="chips">${chips}</div>
+    <label class="fld">Name ${isMed?'(medication)':''}</label>
+    <input type="text" id="fName" placeholder="Type or pick above" oninput="form.name=this.value">
+    ${isMed?`
+    <label class="fld">Purpose</label>
+    <div class="seg" id="purposeSeg">
+      <button onclick="pickPurpose(this,'treatment')">💚 Treatment / relief</button>
+      <button onclick="pickPurpose(this,'trigger')">⚠️ Possible trigger</button>
+    </div>
+    <label class="fld">Dose (optional)</label>
+    <input type="text" id="fDose" placeholder="e.g. 10 mg, 1 tablet" oninput="form.dose=this.value">
+    `:''}
+    <label class="fld">When</label>
+    <input type="datetime-local" id="fTs" value="${form.ts}" oninput="form.ts=this.value">
+    <label class="fld">Notes (optional)</label>
+    <textarea id="fNotes" placeholder="Amount, brand, details…" oninput="form.notes=this.value"></textarea>
+    <button class="btn" onclick="saveTrigger()">Save ${c.label}</button>
+  </div>`;
+}
+
+function breakoutFormHTML(){
+  const locs = LOCATIONS.map(l=>`<button class="chip" onclick="toggleLoc(this,'${l}')">${l}</button>`).join("");
+  return `
+  <button class="back" onclick="closeForm()">‹ Cancel</button>
+  <div class="card">
+    <h2>🔴 Hives breakout</h2>
+    <label class="fld">Severity</label>
+    <div class="sev-row" id="sevRow">
+      ${[1,2,3,4,5].map(v=>`<button data-v="${v}" onclick="pickSev(${v})">${v}</button>`).join("")}
+    </div>
+    <div class="tiny muted" style="margin-top:5px">1 = mild / few spots · 5 = severe / widespread</div>
+
+    <label class="fld">Itch level (0–5)</label>
+    <div class="sev-row" id="itchRow">
+      ${[0,1,2,3,4,5].map(v=>`<button data-v="${v}" onclick="pickItch(${v})" style="font-size:14px">${v}</button>`).join("")}
+    </div>
+
+    <label class="fld">Body location(s)</label>
+    <div class="chips">${locs}</div>
+
+    <label class="fld">When did it start?</label>
+    <input type="datetime-local" id="fTs" value="${form.ts}" oninput="form.ts=this.value">
+
+    <label class="fld">Notes (optional)</label>
+    <textarea id="fNotes" placeholder="What it looked like, how long it lasted, what you'd eaten…" oninput="form.notes=this.value"></textarea>
+
+    <button class="btn breakout" onclick="saveBreakout()">Log breakout</button>
+  </div>`;
+}
+
+function pickName(btn,val){
+  document.querySelectorAll('#logForm .chip').forEach(c=>c.classList.remove('sel'));
+  btn.classList.add('sel');
+  form.name=val; const inp=$('fName'); if(inp) inp.value=val;
+  // auto set medication purpose
+  if(form.type==='medication'){
+    const isTreat = RX_TREAT.includes(val);
+    form.purpose = isTreat?'treatment':'trigger';
+    document.querySelectorAll('#purposeSeg button').forEach((b,i)=>b.classList.toggle('sel',(i===0)===isTreat));
+  }
+}
+function pickPurpose(btn,p){ form.purpose=p; document.querySelectorAll('#purposeSeg button').forEach(b=>b.classList.remove('sel')); btn.classList.add('sel'); }
+function pickSev(v){ form.severity=v; document.querySelectorAll('#sevRow button').forEach(b=>b.classList.toggle('sel', +b.dataset.v===v)); }
+function pickItch(v){ form.itch=v; document.querySelectorAll('#itchRow button').forEach(b=>b.classList.toggle('sel', +b.dataset.v===v)); }
+function toggleLoc(btn,l){ const i=form.locations.indexOf(l); if(i<0){form.locations.push(l);btn.classList.add('sel');} else {form.locations.splice(i,1);btn.classList.remove('sel');} }
+
+function saveTrigger(){
+  if(!form.name || !form.name.trim()){ toast("Enter or pick a name"); return; }
+  addEntry({type:form.type, ts:new Date(form.ts).toISOString(), name:form.name.trim(),
+    notes:(form.notes||"").trim(), dose:(form.dose||"").trim(), purpose:form.purpose||""});
+  toast("✅ Logged: "+form.name.trim());
+  closeForm();
+}
+function saveBreakout(){
+  if(!form.severity){ toast("Pick a severity"); return; }
+  addEntry({type:'breakout', ts:new Date(form.ts).toISOString(), name:"Hives breakout",
+    severity:form.severity, itch:form.itch, locations:form.locations.slice(),
+    notes:(form.notes||"").trim()});
+  toast("🔴 Breakout logged");
+  closeForm();
+}
+
+/* ================= RENDER: TODAY ================= */
+function entryRow(e, showDate){
+  const c=CATS[e.type]||CATS.food;
+  let det="";
+  if(e.type==='breakout'){
+    det = "Severity "+e.severity+(e.itch?" · itch "+e.itch:"")+(e.locations&&e.locations.length?" · "+e.locations.join(", "):"");
+  } else if(e.type==='medication'){
+    det = (e.dose?e.dose+" · ":"") + (showDate?fmtTime(e.ts):fmtClock(e.ts));
+  } else {
+    det = showDate?fmtTime(e.ts):fmtClock(e.ts);
+  }
+  const pill = e.type==='medication' && e.purpose ?
+    (e.purpose==='treatment'?'<span class="pill rx">relief</span>':'<span class="pill tr">trigger?</span>') : "";
+  const time = e.type==='breakout' ? (showDate?fmtTime(e.ts):fmtClock(e.ts)) : "";
+  const icClass = e.type==='body'?'body':e.type;
+  return `<div class="entry">
+    <div class="ic ${icClass}">${c.icon}</div>
+    <div class="meta">
+      <div class="nm">${esc(e.type==='breakout'?('Breakout · sev '+e.severity):e.name)}${pill}</div>
+      <div class="det">${esc(det)}${e.notes?' · '+esc(e.notes):''}${time&&e.type==='breakout'?'':''}</div>
+    </div>
+    <button class="del" onclick="delEntry('${e.id}')" title="delete">✕</button>
+  </div>`;
+}
+function renderToday(){
+  const tk=dayKey(new Date());
+  const list=entries.filter(e=>dayKey(e.ts)===tk).sort((a,b)=>b.ts.localeCompare(a.ts));
+  $('todayList').innerHTML = list.length ? list.map(e=>entryRow(e,false)).join("") :
+    '<div class="empty"><div class="big">🌤️</div>Nothing logged today yet.<br>Tap a category above to start.</div>';
+}
+
+/* ================= RENDER: CALENDAR ================= */
+function calMove(d){ calRef.setMonth(calRef.getMonth()+d); renderCalendar(); $('dayCard').style.display='none'; }
+function renderCalendar(){
+  const y=calRef.getFullYear(), m=calRef.getMonth();
+  $('calTitle').textContent = calRef.toLocaleString([], {month:'long', year:'numeric'});
+  const first=new Date(y,m,1), start=first.getDay(), days=new Date(y,m+1,0).getDate();
+  const tkToday=dayKey(new Date());
+  // index entries by day
+  const byDay={};
+  entries.forEach(e=>{ const k=dayKey(e.ts); (byDay[k]=byDay[k]||[]).push(e); });
+  const dows=["S","M","T","W","T","F","S"];
+  let html = dows.map(d=>`<div class="cal-dow">${d}</div>`).join("");
+  for(let i=0;i<start;i++) html+='<div class="cal-cell empty"></div>';
+  for(let d=1;d<=days;d++){
+    const k=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const es=byDay[k]||[];
+    const maxSev=Math.max(0,...es.filter(e=>e.type==='breakout').map(e=>e.severity||0));
+    const cats=new Set(es.filter(e=>e.type!=='breakout').map(e=>e.type));
+    const dots=[...cats].map(c=>`<span class="d-${c==='body'?'body':c}"></span>`).join("");
+    const cls=["cal-cell"];
+    if(k===tkToday) cls.push("today");
+    if(maxSev) cls.push("sev"+maxSev);
+    if(es.length) cls.push("has");
+    html+=`<div class="${cls.join(' ')}" ${es.length?`onclick="showDay('${k}')"`:''}>
+      <span class="dnum">${d}</span>
+      <div class="cal-dots">${dots}</div>
+    </div>`;
+  }
+  $('calGrid').innerHTML=html;
+}
+function showDay(k){
+  const es=entries.filter(e=>dayKey(e.ts)===k).sort((a,b)=>a.ts.localeCompare(b.ts));
+  const d=new Date(k+"T00:00:00");
+  $('dayTitle').textContent = d.toLocaleDateString([], {weekday:'long', month:'long', day:'numeric'});
+  $('dayList').innerHTML = es.map(e=>entryRow(e,false)).join("") || '<div class="muted small">No entries.</div>';
+  $('dayCard').style.display='block';
+  $('dayCard').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+/* ================= ANALYTICS ================= */
+function keyOf(e){ return e.type+"|"+(e.name||"").toLowerCase().trim(); }
+
+function analyze(winHours){
+  const win = winHours*3600*1000;
+  const breakouts = entries.filter(e=>e.type==='breakout').map(e=>({t:new Date(e.ts).getTime(),sev:e.severity}));
+  const triggers  = entries.filter(e=>e.type!=='breakout' && (e.name||"").trim());
+  const totalBreak = breakouts.length;
+
+  // overall base rate: fraction of ALL trigger events followed by a breakout onset within window
+  let followedAll=0;
+  triggers.forEach(t=>{ const tt=new Date(t.ts).getTime(); if(breakouts.some(b=>b.t>tt && b.t-tt<=win)) followedAll++; });
+  const baseRate = triggers.length? followedAll/triggers.length : 0;
+
+  // group
+  const groups={};
+  triggers.forEach(e=>{
+    const k=keyOf(e);
+    if(!groups[k]) groups[k]={key:k,type:e.type,name:e.name,times:0,followed:0,covered:new Set()};
+    const g=groups[k]; g.times++;
+    const tt=new Date(e.ts).getTime();
+    // exposure followed by a breakout?
+    if(breakouts.some(b=>b.t>tt && b.t-tt<=win)) g.followed++;
+    // which breakouts are covered (had this exposure in the preceding window)
+    breakouts.forEach((b,i)=>{ if(tt<b.t && b.t-tt<=win) g.covered.add(i); });
+  });
+
+  const rows=Object.values(groups).map(g=>{
+    const followRate = g.times? g.followed/g.times : 0;
+    const coverage = totalBreak? g.covered.size/totalBreak : 0;
+    const lift = baseRate>0 ? followRate/baseRate : (followRate>0?Infinity:0);
+    // scoring
+    let level;
+    if(g.times<2 || totalBreak<1){ level="insuf"; }
+    else if(lift>=1.5 && coverage>=0.4 && g.covered.size>=2){ level="high"; }
+    else if(lift>=1.15 && (coverage>=0.25 || g.covered.size>=2)){ level="medium"; }
+    else { level="low"; }
+    // rank score
+    const score = (level==="insuf")? -1 : (coverage*0.55 + Math.min(lift/3,1)*0.45) + (level==="high"?1:level==="medium"?.5:0);
+    return {...g, followRate, coverage, lift, level, score, coveredN:g.covered.size};
+  });
+  rows.sort((a,b)=> b.score-a.score || b.coverage-a.coverage);
+  return {rows, totalBreak, baseRate};
+}
+
+function renderStats(){
+  const winHours = +$('winSel').value;
+  const breakouts = entries.filter(e=>e.type==='breakout');
+  // KPIs
+  $('kBreak').textContent = breakouts.length;
+  const daySet=new Set(entries.map(e=>dayKey(e.ts)));
+  $('kDays').textContent = daySet.size;
+  const avg = breakouts.length? (breakouts.reduce((s,e)=>s+(e.severity||0),0)/breakouts.length):0;
+  $('kAvg').textContent = avg? avg.toFixed(1):"–";
+
+  // sparkline: last 21 days breakout max severity
+  renderSpark();
+
+  // suspect ranking
+  const {rows,totalBreak}=analyze(winHours);
+  const box=$('rankList');
+  if(!totalBreak){
+    box.innerHTML='<div class="empty"><div class="big">🔍</div>Log at least one breakout and some triggers to see suspects.</div>';
+  } else if(!rows.length){
+    box.innerHTML='<div class="muted small">No triggers logged yet.</div>';
+  } else {
+    const labelLvl={high:"High",medium:"Medium",low:"Low",insuf:"Need data"};
+    box.innerHTML = rows.slice(0,25).map((r,i)=>{
+      const cat=CATS[r.type];
+      const barW = Math.round(Math.min(r.coverage,1)*100);
+      const liftTxt = r.lift===Infinity?"∞":r.lift.toFixed(1);
+      return `<div class="rank">
+        <div class="rk">${i+1}</div>
+        <div class="body">
+          <div class="top">
+            <span class="nm">${cat.icon} ${esc(r.name)}</span>
+            <span class="badge ${r.level}" style="margin-left:auto">${labelLvl[r.level]}</span>
+          </div>
+          <div class="sub">Before ${r.coveredN}/${totalBreak} breakouts (${Math.round(r.coverage*100)}%) · logged ${r.times}× · lift ${liftTxt}×</div>
+          <div class="bar"><i style="width:${barW}%"></i></div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  // medication stats
+  renderMedStats(winHours);
+}
+
+function renderSpark(){
+  const N=21;
+  const today=new Date(); today.setHours(0,0,0,0);
+  const arr=[]; let maxLabelStart=null,maxLabelEnd=null;
+  for(let i=N-1;i>=0;i--){
+    const d=new Date(today); d.setDate(d.getDate()-i);
+    const k=dayKey(d);
+    if(i===N-1) maxLabelStart=d; if(i===0) maxLabelEnd=d;
+    const sev=Math.max(0,...entries.filter(e=>e.type==='breakout'&&dayKey(e.ts)===k).map(e=>e.severity||0));
+    arr.push(sev);
+  }
+  $('spark').innerHTML = arr.map(s=>{
+    const h = s? (12+s*9):4;
+    return `<div class="b ${s?'hit':''}" style="height:${h}px" title="sev ${s}"></div>`;
+  }).join("");
+  const f=d=>d.toLocaleDateString([], {month:'short',day:'numeric'});
+  $('sparkLbl').textContent = "Last 21 days · "+f(maxLabelStart)+" → "+f(maxLabelEnd)+" (bar height = worst severity that day)";
+}
+
+function renderMedStats(winHours){
+  const meds=entries.filter(e=>e.type==='medication');
+  if(!meds.length){ $('medStats').innerHTML='<div class="muted small">No medication logged yet.</div>'; return; }
+  const g={};
+  meds.forEach(e=>{ const k=(e.name||"?"); if(!g[k])g[k]={name:k,n:0,purpose:e.purpose}; g[k].n++; });
+  const rows=Object.values(g).sort((a,b)=>b.n-a.n);
+  $('medStats').innerHTML = rows.map(r=>{
+    const pill = r.purpose==='treatment'?'<span class="pill rx">relief</span>':r.purpose==='trigger'?'<span class="pill tr">trigger?</span>':'';
+    return `<div class="entry"><div class="ic medication">💊</div>
+      <div class="meta"><div class="nm">${esc(r.name)}${pill}</div>
+      <div class="det">Taken ${r.n}×</div></div></div>`;
+  }).join("");
+}
+
+/* ================= SETTINGS ================= */
+async function saveCloud(){
+  cfg.url=$('sbUrl').value.trim(); cfg.key=$('sbKey').value.trim(); cfg.user=$('sbUser').value.trim();
+  saveCfg();
+  if(!(cfg.url && cfg.key && cfg.user)){
+    cloud=null; updateSyncDot();
+    $('cloudStatus').innerHTML='<span class="muted">Local-only mode (fill all three fields to sync)</span>';
+    return;
+  }
+  $('cloudStatus').textContent="Connecting…";
+  await initCloud();
+  if(cloudReady()){
+    $('cloudStatus').textContent="Syncing…";
+    for(const e of entries){ await cloudUpsert(e); }
+    await pullCloud(true);
+    toast("☁️ Cloud sync enabled");
+    $('cloudStatus').innerHTML='<span style="color:var(--ok)">✔ Connected & synced ('+entries.length+' entries)</span>';
+  } else {
+    $('cloudStatus').innerHTML='<span style="color:var(--bad)">✖ Could not connect — check URL/key or your internet.</span>';
+  }
+}
+function exportData(){
+  const blob=new Blob([JSON.stringify({app:"hives-tracker",version:APP_VERSION,exported:new Date().toISOString(),entries},null,2)],{type:"application/json"});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download="hives-tracker-"+dayKey(new Date())+".json"; a.click();
+  toast("⬇️ Exported "+entries.length+" entries");
+}
+function importData(ev){
+  const file=ev.target.files[0]; if(!file) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const obj=JSON.parse(r.result);
+      const incoming=Array.isArray(obj)?obj:(obj.entries||[]);
+      if(!Array.isArray(incoming)) throw new Error("bad file");
+      const map={}; entries.forEach(e=>map[e.id]=e);
+      incoming.forEach(e=>{ if(e && e.id) map[e.id]=e; });
+      entries=Object.values(map); saveLocal();
+      if(cloudReady()) (async()=>{ for(const e of incoming){ await cloudUpsert(e);} })();
+      renderAll(); toast("⬆️ Imported "+incoming.length+" entries");
+    }catch(e){ toast("⚠️ Invalid file"); }
+  };
+  r.readAsText(file); ev.target.value="";
+}
+function wipe(){
+  if(!confirm("Delete ALL logged data on this device? This cannot be undone.")) return;
+  entries=[]; saveLocal(); renderAll(); toast("All data deleted");
+}
+
+/* ================= RENDER ALL ================= */
+function renderAll(){
+  renderToday();
+  if($('view-cal').classList.contains('active')) renderCalendar();
+  if($('view-stats').classList.contains('active')) renderStats();
+}
+
+/* ================= INIT ================= */
+async function boot(){
+  loadCfg(); loadLocal();
+  $('sbUrl').value=cfg.url||""; $('sbKey').value=cfg.key||""; $('sbUser').value=cfg.user||"";
+  $('verLine').textContent="Version "+APP_VERSION+" · "+entries.length+" entries stored";
+  renderToday();
+  if(cfg.url && cfg.key && cfg.user){ await initCloud(); if(cloudReady()) pullCloud(true); }
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
+</script>
+</body>
+</html>
